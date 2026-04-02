@@ -31,6 +31,15 @@ class RoutesTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["detail"], "service is running")
+        self.assertTrue(response.headers["x-request-id"])
+
+    def test_request_id_header_is_preserved_when_provided(self) -> None:
+        app = create_app()
+        client = TestClient(app)
+
+        response = client.get("/health", headers={"x-request-id": "req-123"})
+
+        self.assertEqual(response.headers["x-request-id"], "req-123")
 
     def test_readiness_uses_service_check(self) -> None:
         from ocr_service.app import routes

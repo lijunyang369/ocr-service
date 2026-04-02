@@ -1,18 +1,20 @@
-# 项目说明
+# Project Overview
 
-`ocr-service` 是工作区级 OCR 服务，只负责 OCR 能力本身，不承载业务策略。
+`ocr-service` is a workspace-local OCR service. It is responsible only for OCR capability and does not carry business workflow logic.
 
-边界：
-- 负责 provider 装配、图片读取、预处理和统一输出
-- 不负责业务状态机、规则判断、按钮策略和页面流程
-- 其它项目通过 HTTP 调用，不直接依赖 OCR provider 运行时
+Service boundary:
+- Responsible for provider wiring, image loading, validation, preprocessing, and stable output
+- Not responsible for business state machines, strategy rules, button logic, or UI workflows
+- Other projects integrate through HTTP instead of depending directly on OCR runtime libraries
 
-稳定性原则：
-- 输入边界必须清晰，非法图片和越权路径要快速失败
-- provider 故障要返回明确的降级状态或错误
-- 接口输出格式保持稳定，便于上游项目长期集成
+Stability principles:
+- Input boundary must be explicit
+- Invalid image data and out-of-scope file paths must fail fast
+- Provider failures must surface as explicit degraded behavior or errors
+- Response schema must remain stable for long-term integration
 
-设计原则：
-- 先保证运行时隔离，再考虑识别能力扩展
-- 先保证接口稳定，再增加 provider 特性
-- 先保证本机复用，再考虑更复杂的部署形态
+Design principles:
+- Isolate runtime concerns first, then expand OCR capability
+- Stabilize API contracts first, then refine provider behavior
+- Optimize for simple local reuse before considering more complex deployment models
+

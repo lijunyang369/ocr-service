@@ -10,12 +10,20 @@ class _FakeEngine:
     def __init__(self, result) -> None:
         self._result = result
 
+    def predict(self, image, **kwargs):
+        del image, kwargs
+        return self._result
+
     def ocr(self, image, cls=True):
         del image, cls
         return self._result
 
 
 class _BrokenEngine:
+    def predict(self, image, **kwargs):
+        del image, kwargs
+        raise RuntimeError("boom")
+
     def ocr(self, image, cls=True):
         del image, cls
         raise RuntimeError("boom")
@@ -78,3 +86,22 @@ class PaddleProviderTests(TestCase):
         ):
             with self.assertRaises(OCRProviderError):
                 self.provider.read_lines(image=None, profile="default", allowlist=None)  # type: ignore[arg-type]
+
+    def test_read_lines_supports_paddle3_predict_result_shape(self) -> None:
+        fake_result = [
+            {
+                "rec_texts": ["hello 123"],
+                "rec_scores": [0.95],
+                "rec_boxes": [[1, 22, 90, 36]],
+            }
+        ]
+        with patch.object(
+            PaddleOCRProvider,
+            "_get_engine",
+            return_value=_FakeEngine(fake_result),
+        ):
+            result = self.provider.read_lines(image=None, profile="default", allowlist=None)  # type: ignore[arg-type]
+
+        self.assertEqual(len(result.lines), 1)
+        self.assertEqual(result.lines[0].text, "hello 123")
+        self.assertEqual(result.lines[0].bounds, (1, 22, 90, 36))

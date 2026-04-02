@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from queue import Empty, Queue
-from threading import Thread
+from threading import Lock, Thread
 
 from ocr_service.config.settings import Settings
 from ocr_service.models.request_models import OCRReadRequest
@@ -18,6 +19,7 @@ class OCRService:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_image_loader", ImageLoader(self.settings))
+        object.__setattr__(self, "_provider_call_lock", Lock())
 
     def health(self) -> ProviderHealth:
         return ProviderHealth(
@@ -53,19 +55,35 @@ class OCRService:
         if request.profile != "default":
             raise InvalidImageInputError(f"unsupported profile: {request.profile}")
 
-    def _run_with_timeout(self, func, image, *, profile: str, allowlist: str | None):
-        result_queue: Queue[tuple[str, object]] = Queue(maxsize=1)
+    def _run_with_timeout(
+        self,
+        func: Callable[..., ProviderTextResult | ProviderLinesResult],
+        image,
+        *,
+        profile: str,
+        allowlist: str | None,
+    ) -> ProviderTextResult | ProviderLinesResult:
+        if not self._provider_call_lock.acquire(blocking=False):
+            raise OCRProviderError("provider is still busy from a previous timed out call")
+
+        result_queue: Queue[tuple[str, object]] = Queue()
 
         def run_provider() -> None:
             try:
                 result = func(image, profile=profile, allowlist=allowlist)
             except Exception as exc:
                 result_queue.put(("error", exc))
-                return
-            result_queue.put(("result", result))
+            else:
+                result_queue.put(("result", result))
+            finally:
+                self._provider_call_lock.release()
 
         worker = Thread(target=run_provider, name="ocr-provider-call", daemon=True)
-        worker.start()
+        try:
+            worker.start()
+        except Exception:
+            self._provider_call_lock.release()
+            raise
 
         try:
             kind, payload = result_queue.get(timeout=self.settings.request_timeout_ms / 1000)

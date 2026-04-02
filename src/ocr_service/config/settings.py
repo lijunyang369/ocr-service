@@ -22,6 +22,12 @@ class Settings:
     max_image_pixels: int = 8_000_000
 
 
+def _default_allowed_root() -> str:
+    if os.name == "nt":
+        return r"D:\Codex"
+    return "/mnt/d/Codex"
+
+
 def _parse_bool(raw: str | None, *, default: bool) -> bool:
     if raw is None:
         return default
@@ -50,7 +56,7 @@ def load_settings() -> Settings:
     )
     allowed_roots_raw = os.environ.get(
         "OCR_SERVICE_ALLOWED_ROOTS",
-        os.environ.get("OCR_SIDECAR_ALLOWED_ROOTS", r"D:\Codex"),
+        os.environ.get("OCR_SIDECAR_ALLOWED_ROOTS", _default_allowed_root()),
     )
     paddle_language = (
         os.environ.get(
@@ -102,7 +108,7 @@ def load_settings() -> Settings:
         port=port,
         provider=provider,
         request_timeout_ms=request_timeout_ms,
-        allowed_roots=allowed_roots or (Path(r"D:\Codex").resolve(),),
+        allowed_roots=allowed_roots or (Path(_default_allowed_root()).resolve(),),
         paddle_language=paddle_language,
         paddle_use_angle_cls=paddle_use_angle_cls,
         max_image_bytes=max_image_bytes,

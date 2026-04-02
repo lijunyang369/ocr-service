@@ -1,17 +1,25 @@
 # OCR Service
 
-`ocr-service` 是工作区级本机 OCR 服务，供 `D:\Codex` 内的其它项目通过 HTTP 调用。
+`ocr-service` is a local OCR HTTP service for other projects in the workspace.
 
-## 能力
+Recommended deployment model:
+- Run the service in WSL Ubuntu
+- Call it from Windows projects through `http://127.0.0.1:18080`
 
-- 提供轻量 `/health` 存活检查
-- 提供 `/readiness` provider 就绪检查
-- 提供单文本读取和多行文本读取接口
-- 支持文件路径和 base64 图片输入
-- 默认只监听 `127.0.0.1`
-- 默认只允许读取 `D:\Codex` 下的文件
+Key docs:
+- [API](D:\Codex\ocr-service\docs\api.md)
+- [Overview](D:\Codex\ocr-service\docs\overview.md)
+- [Project Structure](D:\Codex\ocr-service\docs\project-structure.md)
+- [Coding Standards](D:\Codex\ocr-service\docs\coding-standards.md)
 
-## 安装
+## Current Status
+
+- `GET /health` is lightweight and has no provider side effects
+- `GET /readiness` checks whether the configured provider is usable
+- `POST /v1/ocr/read-text` and `POST /v1/ocr/read-lines` are stable integration endpoints
+- In WSL, the service can accept Windows paths like `D:\...` and translate them to `/mnt/d/...`
+
+## Install For Local Validation
 
 ```powershell
 python -m venv .venv
@@ -19,45 +27,64 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e .
 ```
 
-## 启动
+Run tests:
 
 ```powershell
-.venv\Scripts\python.exe -m uvicorn ocr_service.app.main:app --host 127.0.0.1 --port 18080
+python -m unittest discover -s tests -t .
 ```
 
-## 测试
+This environment is mainly for local validation. Real Paddle runtime is recommended in WSL.
+
+## Recommended Runtime: WSL
+
+First-time setup:
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests -t .
+wsl -d Ubuntu -- sh -lc "python3 -m venv --copies /mnt/d/Codex/ocr-service/.venv-linux"
+wsl -d Ubuntu -- sh -lc "cd /mnt/d/Codex/ocr-service && ./.venv-linux/bin/python -m pip install -U pip wheel setuptools"
+wsl -d Ubuntu -- sh -lc "cd /mnt/d/Codex/ocr-service && ./.venv-linux/bin/python -m pip install -e ."
+wsl -d Ubuntu -- sh -lc "cd /mnt/d/Codex/ocr-service && ./.venv-linux/bin/python -m pip install pillow==11.3.0 paddlepaddle==3.2.0 paddleocr==3.3.3"
 ```
 
-基础单元测试不依赖真实 Paddle 运行时。真实引擎验证应放到独立集成测试。
-
-## Provider 切换
-
-- 默认：`OCR_SERVICE_PROVIDER=null`
-- Paddle：`OCR_SERVICE_PROVIDER=paddle`
-
-示例：
+Start service:
 
 ```powershell
-$env:OCR_SERVICE_PROVIDER='paddle'
-.venv\Scripts\python.exe -m uvicorn ocr_service.app.main:app --host 127.0.0.1 --port 18080
+wsl -d Ubuntu -- sh /mnt/d/Codex/ocr-service/scripts/run-service.sh
 ```
 
-## 允许读取路径边界
-
-- 文件输入必须位于 `OCR_SERVICE_ALLOWED_ROOTS` 指定目录内
-- 默认允许根目录：`D:\Codex`
-- 多个根目录使用分号分隔
-
-示例：
+## Minimal Call Example
 
 ```powershell
-$env:OCR_SERVICE_ALLOWED_ROOTS='D:\Codex;D:\Screenshots'
+$body = @{
+  image_path = 'D:\Codex\ocr-service\tests\fixtures\smoke-hello.png'
+  profile = 'default'
+} | ConvertTo-Json -Compress
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri 'http://127.0.0.1:18080/v1/ocr/read-text' `
+  -ContentType 'application/json' `
+  -Body $body
 ```
 
-## 环境变量
+## Stable Integration Rules
+
+- Other projects should call this service over HTTP
+- Other projects should not import PaddleOCR directly
+- `profile` currently only supports `default`
+- Request payload must not include unsupported parameters and expect them to be ignored
+- File access is restricted by `OCR_SERVICE_ALLOWED_ROOTS`
+
+## Main Endpoints
+
+- `GET /health`
+- `GET /readiness`
+- `POST /v1/ocr/read-text`
+- `POST /v1/ocr/read-lines`
+
+Detailed request and response contracts are in [docs/api.md](D:\Codex\ocr-service\docs\api.md).
+
+## Main Environment Variables
 
 - `OCR_SERVICE_HOST`
 - `OCR_SERVICE_PORT`
@@ -71,6 +98,7 @@ $env:OCR_SERVICE_ALLOWED_ROOTS='D:\Codex;D:\Screenshots'
 - `OCR_SERVICE_MAX_IMAGE_HEIGHT`
 - `OCR_SERVICE_MAX_IMAGE_PIXELS`
 
-兼容说明：
-- 旧前缀 `OCR_SIDECAR_*` 仍可读取
-- 新增和更新配置统一使用 `OCR_SERVICE_*`
+Compatibility note:
+- legacy `OCR_SIDECAR_*` variables are still accepted
+- new configuration should use `OCR_SERVICE_*`
+

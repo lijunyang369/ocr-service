@@ -1,5 +1,8 @@
 from base64 import b64encode
 from io import BytesIO
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from PIL import Image
@@ -43,3 +46,24 @@ class ImageLoaderTests(TestCase):
             limited_loader.load(
                 OCRReadRequest(image_base64=b64encode(buffer.getvalue()).decode("ascii"))
             )
+
+    def test_translates_windows_path_when_running_on_posix(self) -> None:
+        loader = ImageLoader(Settings())
+
+        translated = loader._translate_path(Path(r"D:\Codex\ocr-service\tests\fixtures\smoke-hello.png"))
+
+        if os.name == "nt":
+            self.assertEqual(str(translated), r"D:\Codex\ocr-service\tests\fixtures\smoke-hello.png")
+        else:
+            self.assertEqual(str(translated), "/mnt/d/Codex/ocr-service/tests/fixtures/smoke-hello.png")
+
+    def test_rejects_out_of_root_path_before_file_existence_probe(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            workspace_root = Path(temp_dir)
+            allowed_root = workspace_root / "allowed"
+            allowed_root.mkdir()
+            blocked_path = workspace_root / "blocked" / "missing.png"
+            loader = ImageLoader(Settings(allowed_roots=(allowed_root.resolve(),)))
+
+            with self.assertRaises(InvalidImageInputError):
+                loader.load(OCRReadRequest(image_path=str(blocked_path)))
